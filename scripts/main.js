@@ -75,12 +75,13 @@ const FirstLoadScreen = {
 const MainMenuScene = {
     enter() {
         console.log('Enter MainMenuScene');
-        const div = document.createElement('div');
+        const div = document.createElement('img');
         div.id = 'Gate';
+        div.src='./images/Gate.png';
         document.body.appendChild(div);
         SoundManager.playMainTheme()
     },
-    exit()  {
+    exit() {
         console.log("Exit MainMenuScene");
         document.getElementById('Gate').remove();
         VideoManager.playFirstClip();

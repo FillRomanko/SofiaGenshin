@@ -53,10 +53,13 @@ body {
 }
 
 #Gate{
-    height: 100%;
+    position: fixed;
+    inset: 0;
     width: 100%;
-    background-image: url("../images/Gate.png");
+    height: 100%;
     object-fit: cover;
+    z-index: 900;
+    background-color: #000000;
 }
 #Flash{
     z-index: 10000;
