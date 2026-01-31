@@ -131,3 +131,11 @@ body {
     z-index: 900;
     background-color: #000000;
 }
+
+.button{
+    position: absolute;
+    left: 80%;
+    top: 80%;
+    transform: translate(-50%, -50%);
+    
+}

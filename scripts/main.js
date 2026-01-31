@@ -33,19 +33,23 @@ const LoadContentScreen = {
 
         let icons = "";
         for (let i = 1; i <= 7; i++) {
+            const path = `./images/${i}.svg`;
+            const src = getCachedUrl(path);
+
             icons += `
-              <div class="icon-wrapper">
-                <img class="gray-icon" src="./images/${i}.svg" />
-                <img class="icon colored-icon" src="./images/${i}.svg" />
-              </div>
-            `;
+          <div class="icon-wrapper">
+            <img class="gray-icon" src="${src}" />
+            <img class="icon colored-icon" src="${src}" />
+          </div>
+        `;
         }
 
         div.className = 'load-content-screen';
         div.innerHTML = icons;
 
         document.body.appendChild(div);
-    },
+    }
+,
     exit() {
         document.querySelectorAll(".load-content-screen").forEach(screen => screen.remove());
     }
@@ -53,8 +57,6 @@ const LoadContentScreen = {
 
 const FirstLoadScreen = {
     enter() {
-        SoundManager.LoadSound();
-        VideoManager.LoadAllVideo();
         const div = document.createElement('div');
         div.id = 'clickMe';
         div.textContent = 'Пожалуйста, нажмите любую клавишу';
@@ -77,7 +79,7 @@ const MainMenuScene = {
         console.log('Enter MainMenuScene');
         const div = document.createElement('img');
         div.id = 'Gate';
-        div.src='./images/Gate.png';
+        div.src= getCachedUrl('./images/Gate.png');
         document.body.appendChild(div);
         SoundManager.playMainTheme()
     },
@@ -214,27 +216,328 @@ const BlackScreen = {
             document.body.appendChild(div);
         }
         setTimeout(() => {
-            SceneManager.change();
+            SceneManager.change(Gacha);
         }, 18000)
     },
     exit() {
+
         document.querySelectorAll('.black-screen').forEach(el => el.remove());
     }
 }
 
+const Gacha = {
+    button: null,
+    back: null,
+    fiveStar: 0,
+    fourStar: 0,
+    pityToFive: 90, // сколько попыток до гарантированной 5*
+
+    enter() {
+        this.back = document.createElement('img');
+        this.back.src = getCachedUrl('./images/GachaBackground.png');
+        this.back.style.filter = "blur(2px)";
+        this.back.id = 'GachaBack';
+        document.body.appendChild(this.back);
+
+        this.button = document.createElement('div');
+        this.button.textContent = 'Крутка';
+        this.button.className = 'button';
+        this.button.addEventListener('click', this.onRoll.bind(this));
+        document.body.appendChild(this.button);
+
+        this.counterEl = document.createElement('div');
+        this.counterEl.id = 'pityCounter';
+        this.counterEl.textContent = `До гарантированной 5★: ${this.pityToFive}`;
+        document.body.appendChild(this.counterEl);
+    },
+
+    exit() {
+        if (this.button) {
+            this.button.removeEventListener('click', this.onRoll);
+            this.button.remove();
+        }
+        this.button = null;
+
+        const back = document.getElementById('GachaBack');
+        if (back) back.remove();
+
+        const pity = document.getElementById('pityCounter');
+        if (pity) pity.remove();
+    },
+
+    updatePityDisplay() {
+        if (this.counterEl) {
+            this.counterEl.textContent = `До гарантированной 5★: ${this.pityToFive}`;
+        }
+    },
+
+    onRoll() {
+        // блокируем спам пока идёт анимация
+        if (this._rolling) return;
+        this._rolling = true;
+
+        let gotFive = false;
+
+        // pity: если это последний ролл до гаранта — сразу 5*
+        if (this.pityToFive <= 1) {
+            gotFive = true;
+        } else {
+            // 8 независимых тиков по 8%
+            for (let i = 0; i < 8; i++) {
+                const r = Math.random();
+                if (r < 0.08) {
+                    gotFive = true;
+                    break;
+                }
+            }
+        }
+
+        if (gotFive) {
+            this.pityToFive = 90;      // сброс pity
+            this.updatePityDisplay();
+            SceneManager.change(FiveStarScene);
+        } else {
+            this.pityToFive = Math.max(1, this.pityToFive - 1); // не даём уйти в 0, чтобы отработал гарант
+            this.updatePityDisplay();
+            SceneManager.change(FourStarScene);
+        }
+    }
+};
+
+const FiveStarScene = {
+    _skipped: false,
+
+    enter() {
+        this._skipped = false;
+
+        const div = document.createElement('div');
+        div.id = 'fiveStarAnim';
+        div.className = 'five-star-anim';
+        div.textContent = '★★★★★';
+        document.body.appendChild(div);
+
+        // по таймеру, если игрок не кликнул
+        this._timeoutId = setTimeout(() => {
+            this.gotoResult();
+        }, 2000);
+
+        // по клику мышью — мгновенный переход
+        this._clickHandler = () => {
+            this.gotoResult();
+        };
+        window.addEventListener('mouseup', this._clickHandler);
+    },
+
+    gotoResult() {
+        if (this._skipped) return;
+        this._skipped = true;
+
+        if (this._timeoutId) {
+            clearTimeout(this._timeoutId);
+            this._timeoutId = null;
+        }
+        window.removeEventListener('mouseup', this._clickHandler);
+        SceneManager.change(ResultCardsScene.create(true));
+    },
+
+    exit() {
+        const el = document.getElementById('fiveStarAnim');
+        if (el) el.remove();
+        if (this._timeoutId) {
+            clearTimeout(this._timeoutId);
+            this._timeoutId = null;
+        }
+        if (this._clickHandler) {
+            window.removeEventListener('mouseup', this._clickHandler);
+            this._clickHandler = null;
+        }
+    }
+};
+
+const FourStarScene = {
+    _skipped: false,
+
+    enter() {
+        this._skipped = false;
+
+        const div = document.createElement('div');
+        div.id = 'fourStarAnim';
+        div.className = 'four-star-anim';
+        div.textContent = '★★★★';
+        document.body.appendChild(div);
+
+        this._timeoutId = setTimeout(() => {
+            this.gotoResult();
+        }, 1500);
+
+        this._clickHandler = () => {
+            this.gotoResult();
+        };
+        window.addEventListener('mouseup', this._clickHandler);
+    },
+
+    gotoResult() {
+        if (this._skipped) return;
+        this._skipped = true;
+
+        if (this._timeoutId) {
+            clearTimeout(this._timeoutId);
+            this._timeoutId = null;
+        }
+        window.removeEventListener('mouseup', this._clickHandler);
+        SceneManager.change(ResultCardsScene.create(false));
+    },
+
+    exit() {
+        const el = document.getElementById('fourStarAnim');
+        if (el) el.remove();
+        if (this._timeoutId) {
+            clearTimeout(this._timeoutId);
+            this._timeoutId = null;
+        }
+        if (this._clickHandler) {
+            window.removeEventListener('mouseup', this._clickHandler);
+            this._clickHandler = null;
+        }
+    }
+};
+
+const ResultCardsScene = {
+    isFivePull: false,
+    cards: [],
+    index: 0,
+    container: null,
+    _clickHandler: null,
+
+    create(isFivePull) {
+        const scene = Object.assign({}, ResultCardsScene);
+        scene.isFivePull = isFivePull;
+        scene.cards = [];
+        scene.index = 0;
+        scene.container = null;
+        scene._clickHandler = null;
+        return scene;
+    },
+
+    enter() {
+        this.container = document.createElement('div');
+        this.container.id = 'cardsContainer';
+        this.container.className = 'cards-container';
+        document.body.appendChild(this.container);
+
+        this.generateCards();
+        this.showNextCard(); // показываем первую карту
+
+        // по каждому клику мыши переходим к следующей
+        this._clickHandler = () => {
+            this.showNextCard();
+        };
+        window.addEventListener('mouseup', this._clickHandler);
+    },
+
+    exit() {
+        if (this.container) {
+            this.container.remove();
+            this.container = null;
+        }
+        if (this._clickHandler) {
+            window.removeEventListener('mouseup', this._clickHandler);
+            this._clickHandler = null;
+        }
+    },
+
+    generateCards() {
+        const threeStarPool = [
+            './images/3_1.webp',
+            './images/3_2.webp',
+            './images/3_3.webp',
+            './images/3_4.webp',
+            './images/3_5.webp',
+        ];
+        const fourStarPool = [
+            './images/4_1.webp',
+            './images/4_2.webp',
+            './images/4_3.webp',
+        ];
+        const fiveStarPool = [
+            './images/cards/5_1.png'
+        ];
+
+        for (let i = 0; i < 10; i++) {
+            const r = Math.random();
+            if (r < 0.8) {
+                const idx = Math.floor(Math.random() * threeStarPool.length);
+                this.cards.push({ rarity: 3, url: threeStarPool[idx] });
+            } else {
+                const idx = Math.floor(Math.random() * fourStarPool.length);
+                this.cards.push({ rarity: 4, url: fourStarPool[idx] });
+            }
+        }
+
+        if (this.isFivePull) {
+            const idx = Math.floor(Math.random() * 10);
+            const fidx = Math.floor(Math.random() * fiveStarPool.length);
+            this.cards[idx] = { rarity: 5, url: fiveStarPool[fidx] };
+        } else {
+            const has4 = this.cards.some(c => c.rarity >= 4);
+            if (!has4) {
+                const idx = Math.floor(Math.random() * 10);
+                const fidx = Math.floor(Math.random() * fourStarPool.length);
+                this.cards[idx] = { rarity: 4, url: fourStarPool[fidx] };
+            }
+        }
+    },
+
+    showNextCard() {
+        if (!this.container) return;
+
+        if (this.index >= this.cards.length) {
+            // закончили десятку → возвращаемся в гачу и разрешаем новую крутку
+            Gacha._rolling = false;
+            SceneManager.change(Gacha);
+            return;
+        }
+
+        const card = this.cards[this.index];
+        this.index++;
+
+        this.container.innerHTML = '';
+
+        const img = document.createElement('img');
+        img.className = 'card';
+        img.src = getCachedUrl(card.url);
+
+        if (card.rarity === 4) {
+            img.classList.add('card-4');
+        } else if (card.rarity === 5) {
+            img.classList.add('card-5');
+        } else {
+            img.classList.add('card-3');
+        }
+
+        this.container.appendChild(img);
+    }
+};
+
+
 class SoundManager{
     static #tracks ={
-        mainTheme: new Audio("./audio/DreamAria.mp3"),
-        openTheDoor: new Audio("./audio/Flash.mp3"),
-        gameTheme: new Audio("./audio/Leisure.mp3"),
+        mainTheme: new Audio(),
+        openTheDoor: new Audio(),
+        gameTheme: new Audio(),
     }
-    static LoadSound() {
+
+    static initFromCache() {
+        this.#tracks.mainTheme.src   = getCachedUrl('./audio/DreamAria.mp3');
+        this.#tracks.openTheDoor.src = getCachedUrl('./audio/Flash.mp3');
+        this.#tracks.gameTheme.src   = getCachedUrl('./audio/Leisure.mp3');
+
         for (const key in this.#tracks) {
             const a = this.#tracks[key];
             a.preload = 'auto';
             a.load();
         }
-        console.log("Sound loaded!");
+        console.log("Sound loaded from cache!");
     }
     static playMainTheme() {
         const ost= this.#tracks.mainTheme;
@@ -275,27 +578,22 @@ class SoundManager{
 
 class VideoManager{
     static #clips = {
-        OpenTheDoor: (() => {
-            const v = document.createElement('video');
-            v.src = "./video/OpenGate.mp4";
-            v.preload = "auto";
-            return v;
-        })(),
-        Dialog: (() => {
-            const v = document.createElement('video');
-            v.src = "./video/Dialog.mp4";
-            v.preload = "auto";
-            return v;
-        })()
+        OpenTheDoor: document.createElement('video'),
+        Dialog: document.createElement('video')
     };
 
-    static LoadAllVideo() {
-        for (const key in this.#clips) {
-            const v = this.#clips[key];
-            v.preload = 'auto';
-            v.load();
-        }
-        console.log("All videos loaded!");
+    static initFromCache() {
+        const open = this.#clips.OpenTheDoor;
+        open.src = getCachedUrl('./video/OpenGate.webm');
+        open.preload = 'auto';
+        open.load();
+
+        const dialog = this.#clips.Dialog;
+        dialog.src = getCachedUrl('./video/Dialog.webm');
+        dialog.preload = 'auto';
+        dialog.load();
+
+        console.log("All videos loaded from cache!");
     }
 
     static playFirstClip() {
@@ -340,6 +638,9 @@ class VideoManager{
     }
 }
 
+
+const assetCache = new Map();
+
 const iconAssets = [
     { type: 'image', url: './images/1.svg' },
     { type: 'image', url: './images/2.svg' },
@@ -351,13 +652,25 @@ const iconAssets = [
 ];
 
 const otherAssets = [
+    { type: 'image', url: './images/Gate.png' },
+    { type: 'image', url: './images/GachaBackground.png' },
+    { type: 'image', url: './images/cursor.cur' },
     { type: 'audio', url: './audio/DreamAria.mp3' },
     { type: 'audio', url: './audio/Flash.mp3' },
     { type: 'audio', url: './audio/Leisure.mp3' },
-    { type: 'video', url: './video/OpenGate.mp4' },
-    { type: 'video', url: './video/Dialog.mp4' }
+    { type: 'video', url: './video/OpenGate.webm' },
+    { type: 'video', url: './video/Dialog.webm' }
 ];
 
+function getCachedUrl(url) {
+    const record = assetCache.get(url);
+    if (!record) return url;
+
+    if (!record.objectUrl) {
+        record.objectUrl = URL.createObjectURL(record.blob);
+    }
+    return record.objectUrl;
+}
 
 function updateIconsByProgress(progress) {
     const icons = document.querySelectorAll('#load-content-screen .colored-icon');
@@ -385,15 +698,18 @@ function updateIconsByProgress(progress) {
 }
 
 async function startLoading() {
+    await preloadGroup(iconAssets, () => {});
+
     await preloadAllAssetsWithProgress((progress) => {
         const clamped = Math.min(1, Math.max(0, progress || 0));
         updateIconsByProgress(clamped);
     });
+    SoundManager.initFromCache();
+    VideoManager.initFromCache();
 
     LoadContentScreen.exit();
     SceneManager.change(FirstLoadScreen);
 }
-
 
 async function preloadGroup(assets, onGroupProgress) {
     const count = assets.length;
@@ -428,16 +744,24 @@ async function preloadAllAssetsWithProgress(onOverallProgress) {
 }
 
 async function downloadWithProgress(url, onProgress) {
+    const cached = assetCache.get(url);
+    if (cached) {
+        onProgress(1);
+        return cached;
+    }
+
     const response = await fetch(url);
     const reader = response.body.getReader();
 
     const total = parseInt(response.headers.get('Content-Length') || '0', 10);
     let loaded = 0;
+    const chunks = [];
 
     while (true) {
         const { done, value } = await reader.read();
         if (done) break;
         loaded += value.byteLength;
+        chunks.push(value);
 
         let p = 0;
         if (total > 0) {
@@ -446,8 +770,12 @@ async function downloadWithProgress(url, onProgress) {
         onProgress(p);
     }
     onProgress(1);
-}
 
+    const blob = new Blob(chunks);
+    const record = { blob, objectUrl: null };
+    assetCache.set(url, record);
+    return record;
+}
 
 
 document.addEventListener('DOMContentLoaded', () => {
